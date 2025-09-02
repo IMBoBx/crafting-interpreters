@@ -1,16 +1,19 @@
 package lexer
 
 import (
+	"strconv"
+
 	"github.com/IMBoBx/crafting-interpreters/gorb"
 	"github.com/IMBoBx/crafting-interpreters/gorb/token"
 )
 
 type Lexer struct {
-	source  string
-	tokens  []token.Token
-	start   int
-	current int
-	line    int
+	source   string
+	tokens   []token.Token
+	start    int
+	current  int
+	line     int
+	keywords map[string]token.TokenType
 }
 
 func New(source string) *Lexer {
@@ -20,6 +23,24 @@ func New(source string) *Lexer {
 		start:   0,
 		current: 0,
 		line:    1,
+		keywords: map[string]token.TokenType{
+			"and":    token.AND,
+			"class":  token.CLASS,
+			"else":   token.ELSE,
+			"false":  token.FALSE,
+			"for":    token.FOR,
+			"func":   token.FUNC,
+			"if":     token.IF,
+			"nil":    token.NIL,
+			"or":     token.OR,
+			"print":  token.PRINT,
+			"return": token.RETURN,
+			"super":  token.SUPER,
+			"this":   token.THIS,
+			"true":   token.TRUE,
+			"let":    token.LET,
+			"while":  token.WHILE,
+		},
 	}
 }
 
@@ -97,8 +118,44 @@ func (l *Lexer) ScanToken() {
 		l.string()
 
 	default:
-		gorb.Error(l.line, "Unexpected error")
+		if l.isDigit(c) {
+			l.number()
+		} else if l.isAlpha(c) {
+			l.identifier()
+		} else {
+			gorb.Error(l.line, "Unexpected error")
+		}
 	}
+}
+
+func (l *Lexer) identifier() {
+	for l.isAlphaNum(l.peek()) {
+		l.advance()
+	}
+
+	text := l.source[l.start:l.current]
+	if tokenType, ok := l.keywords[text]; ok {
+		l.addToken(tokenType, nil)
+	} else {
+		l.addToken(token.IDENTIFIER, nil)
+	}
+}
+
+func (l *Lexer) number() {
+	for l.isDigit(l.peek()) {
+		l.advance()
+	}
+
+	if l.peek() == '.' && l.isDigit(l.peekNext()) {
+		l.advance()
+
+		for l.isDigit(l.peek()) {
+			l.advance()
+		}
+	}
+
+	parsed, _ := strconv.ParseFloat(l.source[l.start:l.current], 64)
+	l.addToken(token.NUMBER, parsed)
 
 }
 
@@ -140,6 +197,27 @@ func (l *Lexer) peek() rune {
 	}
 
 	return rune(l.source[l.current])
+}
+
+func (l *Lexer) peekNext() rune {
+	if l.current+1 >= len(l.source) {
+		return '\x00'
+	}
+	return rune(l.source[l.current+1])
+}
+
+func (l *Lexer) isAlpha(c rune) bool {
+	return (c >= 'a' && c <= 'z') ||
+		(c >= 'A' && c <= 'Z') ||
+		c == '_'
+}
+
+func (l *Lexer) isAlphaNum(c rune) bool {
+	return l.isAlpha(c) || l.isDigit(c)
+}
+
+func (l *Lexer) isDigit(c rune) bool {
+	return c >= '0' && c <= '9'
 }
 
 func (l *Lexer) advance() rune {
